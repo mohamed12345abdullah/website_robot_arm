@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ARM CONTROL — ROS2</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ── Theme tokens ── */
+  :root[data-theme="dark"] {
+    --bg:         #0a0c0e;
+    --panel:      #0f1317;
+    --border:     #1e252d;
+    --border2:    #2a3340;
+    --accent:     #00e5a0;
+    --accent2:    #ff8c00;
+    --danger:     #ff3355;
+    --muted:      #3a4555;
+    --text:       #c8d4e0;
+    --text-dim:   #566070;
+    --pose-color: #c4aaff;
+    --pose-bg:    rgba(124,92,252,0.07);
+    --pose-border:rgba(124,92,252,0.30);
+    --pose-hover: rgba(124,92,252,0.22);
+    --pose-active:rgba(124,92,252,0.40);
+    --pose-focus: #9a7dff;
+    --log-bg:     #080a0c;
+    --scanline:   rgba(0,0,0,0.06);
+    --toggle-bg:  #1a2030;
+    --toggle-icon:#566070;
+    --toggle-moon:#c8d4e0;
+  }
+
+  :root[data-theme="light"] {
+    --bg:         #eef1f5;
+    --panel:      #ffffff;
+    --border:     #d0d8e4;
+    --border2:    #b8c4d4;
+    --accent:     #008c5e;
+    --accent2:    #c96800;
+    --danger:     #cc1133;
+    --muted:      #8a9ab0;
+    --text:       #1c2530;
+    --text-dim:   #5a6a7a;
+    --pose-color: #6040c8;
+    --pose-bg:    rgba(100,70,220,0.07);
+    --pose-border:rgba(100,70,220,0.30);
+    --pose-hover: rgba(100,70,220,0.14);
+    --pose-active:rgba(100,70,220,0.25);
+    --pose-focus: #6040c8;
+    --log-bg:     #f2f5f8;
+    --scanline:   rgba(0,0,0,0);
+    --toggle-bg:  #d8e4f0;
+    --toggle-icon:#8a9ab0;
+    --toggle-moon:#1c2530;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    transition: background 0.25s, color 0.25s;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      var(--scanline) 2px, var(--scanline) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* ── Layout ── */
+  #app {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px;
+    display: grid;
+    gap: 16px;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    transition: background 0.25s, border-color 0.25s;
+  }
+
+  .header-left { display: flex; flex-direction: column; gap: 2px; }
+
+  h1 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    text-transform: uppercase;
+    transition: color 0.25s;
+  }
+
+  .subtitle {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    transition: color 0.25s;
+  }
+
+  /* ── Header right: status + theme toggle ── */
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* ── Theme toggle ── */
+  #theme-toggle {
+    width: 42px; height: 24px;
+    background: var(--toggle-bg);
+    border: 1px solid var(--border2);
+    border-radius: 12px;
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    transition: background 0.25s, border-color 0.25s;
+    flex-shrink: 0;
+  }
+
+  #theme-toggle::before {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--accent2);
+    left: 4px;
+    transition: transform 0.25s, background 0.25s;
+    box-shadow: 0 0 6px rgba(255,140,0,0.4);
+  }
+
+  [data-theme="light"] #theme-toggle::before {
+    transform: translateX(18px);
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(0,140,94,0.4);
+  }
+
+  .theme-icon {
+    font-size: 12px;
+    position: absolute;
+    transition: opacity 0.2s;
+    user-select: none;
+  }
+
+  .icon-moon { right: 6px; opacity: 1; color: var(--toggle-icon); }
+  .icon-sun  { left: 6px;  opacity: 0; color: var(--toggle-icon); }
+  [data-theme="light"] .icon-moon { opacity: 0; }
+  [data-theme="light"] .icon-sun  { opacity: 1; }
+
+  /* ── Status indicator ── */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  #status-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+
+  #status-dot.online  { background: var(--accent); animation: pulse 2s infinite; }
+  #status-dot.offline { background: var(--danger); animation: none; }
+
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(0,229,160,0.5); }
+    70%  { box-shadow: 0 0 0 8px rgba(0,229,160,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,229,160,0); }
+  }
+
+  #status-text { color: var(--text-dim); transition: color 0.25s; }
+  #status-text.online  { color: var(--accent); }
+  #status-text.offline { color: var(--danger); }
+
+  /* ── Section label ── */
+  .section-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    padding: 0 4px 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+    transition: color 0.25s, border-color 0.25s;
+  }
+
+  /* ── Card ── */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    transition: background 0.25s, border-color 0.25s;
+  }
+
+  /* ── Main grid ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr ;
+    gap: 16px;
+    align-items: start;
+  }
+
+  /* ── Joint rows ── */
+  .joint-row {
+    display: grid;
+    grid-template-columns: 220px 1fr 90px 90px;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    transition: border-color 0.25s;
+  }
+
+  .joint-row:last-of-type { border-bottom: none; }
+
+  .joint-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.25s;
+  }
+
+  .joint-name span {
+    display: block;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 10px;
+    font-weight: 300;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 2px;
+    transition: color 0.25s;
+  }
+
+  /* ── Slider ── */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--border2);
+    outline: none;
+    cursor: pointer;
+    transition: background 0.25s;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: var(--accent2);
+    border-radius: 0;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(255,140,0,0.4);
+    transition: box-shadow 0.2s;
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 12px rgba(255,140,0,0.7);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    background: var(--accent2);
+    border-radius: 0;
+    border: none;
+    cursor: pointer;
+  }
+
+  /* ── Readout ── */
+  .readout {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    color: var(--accent);
+    text-align: right;
+    min-width: 70px;
+    padding: 6px 10px;
+    background: rgba(0,229,160,0.05);
+    border: 1px solid rgba(0,229,160,0.15);
+    letter-spacing: 0.05em;
+    transition: color 0.25s;
+  }
+
+  /* ── Target input ── */
+  .target-input {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    color: var(--accent2);
+    background: rgba(255,140,0,0.05);
+    border: 1px solid rgba(255,140,0,0.25);
+    padding: 6px 8px;
+    width: 90px;
+    text-align: right;
+    outline: none;
+    -moz-appearance: textfield;
+  }
+
+  .target-input::-webkit-inner-spin-button,
+  .target-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+  .target-input:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 8px rgba(255,140,0,0.25);
+  }
+
+  /* ── Buttons ── */
+  .btn-primary {
+    display: block;
+    width: 100%;
+    margin-top: 18px;
+    padding: 14px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #0a0c0e;
+    background: var(--accent2);
+    border: none;
+    cursor: pointer;
+    transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+  }
+
+  .btn-primary:hover  { background: #ffa020; box-shadow: 0 0 20px rgba(255,140,0,0.4); }
+  .btn-primary:active { transform: scale(0.98); box-shadow: 0 0 8px rgba(255,140,0,0.3); }
+
+  .btn-pose { background: #7c5cfc; color: #fff; }
+  .btn-pose:hover { background: #9a7dff; box-shadow: 0 0 20px rgba(124,92,252,0.4); }
+
+  [data-theme="light"] .btn-primary { color: #fff; }
+
+  /* ── Right column ── */
+  .right-col { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ── Pose panel ── */
+  .pose-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .pose-field { display: flex; flex-direction: column; gap: 5px; }
+
+  .pose-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    transition: color 0.25s;
+  }
+
+  /* ── Pose input + step buttons ── */
+  .pose-input-wrap {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .pose-input {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    color: var(--pose-color);
+    background: var(--pose-bg);
+    border: 1px solid var(--pose-border);
+    border-right: none;
+    padding: 8px 10px;
+    outline: none;
+    -moz-appearance: textfield;
+    width: 100%;
+    text-align: right;
+    transition: background 0.25s, color 0.25s, border-color 0.25s;
+  }
+
+  .pose-input::-webkit-inner-spin-button,
+  .pose-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+  .pose-input:focus {
+    border-color: var(--pose-focus);
+    box-shadow: -3px 0 8px rgba(124,92,252,0.2);
+  }
+
+  .step-btns {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+
+  .step-btn {
+    width: 28px;
+    flex: 1;
+    background: var(--pose-bg);
+    border: 1px solid var(--pose-border);
+    color: var(--pose-color);
+    cursor: pointer;
+    font-size: 9px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background 0.12s, color 0.25s, border-color 0.25s;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .step-btn:first-child { border-bottom: none; }
+  .step-btn:hover  { background: var(--pose-hover); }
+  .step-btn:active { background: var(--pose-active); }
+
+  /* ── Cartesian toggle ── */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    background: var(--pose-bg);
+    border: 1px solid var(--pose-border);
+    transition: background 0.25s, border-color 0.25s;
+  }
+
+  .toggle-row label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 0.25s;
+  }
+
+  .toggle-switch { position: relative; width: 38px; height: 20px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+  .toggle-slider {
+    position: absolute; inset: 0;
+    background: var(--border2);
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 14px; height: 14px;
+    left: 3px; top: 3px;
+    background: var(--muted);
+    transition: transform 0.2s, background 0.2s;
+  }
+
+  input:checked + .toggle-slider { background: rgba(124,92,252,0.4); }
+  input:checked + .toggle-slider::before {
+    transform: translateX(18px);
+    background: #9a7dff;
+  }
+
+  /* ── Event log ── */
+  #event-log {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    height: 200px;
+    overflow-y: auto;
+    background: var(--log-bg);
+    border: 1px solid var(--border);
+    padding: 10px;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 4px;
+    transition: background 0.25s, border-color 0.25s;
+  }
+
+  .log-entry {
+    display: flex; gap: 10px;
+    opacity: 0;
+    animation: fadeIn 0.3s forwards;
+  }
+
+  @keyframes fadeIn { to { opacity: 1; } }
+
+  .log-time { color: var(--muted); flex-shrink: 0; transition: color 0.25s; }
+  .log-msg  { color: var(--text); transition: color 0.25s; }
+  .log-msg.ok   { color: var(--accent); }
+  .log-msg.sent { color: var(--accent2); }
+  .log-msg.err  { color: var(--danger); }
+  .log-msg.info { color: #7c9cbf; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .joint-row { grid-template-columns: 170px 1fr 80px 80px; }
+  }
+
+  @media (max-width: 600px) {
+    .joint-row { grid-template-columns: 1fr; }
+    h1 { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Header -->
+  <header>
+    <div class="header-left">
+      <h1>ARM CONTROL</h1>
+      <div class="subtitle">ROS2 · 6-DOF MANIPULATOR · LIVE BRIDGE</div>
+    </div>
+    <div class="header-right">
+      <div id="status-bar">
+        <div id="status-dot"></div>
+        <div id="status-text">OFFLINE</div>
+      </div>
+      <button id="theme-toggle" title="Toggle dark / light mode" aria-label="Toggle theme">
+        <span class="theme-icon icon-sun">☀</span>
+        <span class="theme-icon icon-moon">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+
+    <!-- Left: Joint control -->
+
+
+    <!-- Right column -->
+    <div class="right-col">
+
+      <!-- Pose command -->
+      <div class="card">
+        <div class="section-label">// CARTESIAN POSE COMMAND</div>
+
+        <div class="pose-grid">
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-x">X (m)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-x" step="0.001" value="0.000" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-x" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-x" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-y">Y (m)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-y" step="0.001" value="0.000" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-y" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-y" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-z">Z (m)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-z" step="0.001" value="0.300" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-z" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-z" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-roll">ROLL (rad)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-roll" step="0.001" value="0.000" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-roll" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-roll" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-pitch">PITCH (rad)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-pitch" step="0.001" value="0.000" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-pitch" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-pitch" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pose-field">
+            <label class="pose-label" for="pose-yaw">YAW (rad)</label>
+            <div class="pose-input-wrap">
+              <input class="pose-input" type="number" id="pose-yaw" step="0.001" value="0.000" />
+              <div class="step-btns">
+                <button class="step-btn" data-id="pose-yaw" data-dir="1"  title="+0.001">▲</button>
+                <button class="step-btn" data-id="pose-yaw" data-dir="-1" title="-0.001">▼</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="toggle-row">
+          <label class="toggle-switch" for="cartesian-toggle">
+            <input type="checkbox" id="cartesian-toggle" />
+            <span class="toggle-slider"></span>
+          </label>
+          <label for="cartesian-toggle">CARTESIAN PATH PLANNING</label>
+        </div>
+
+        <button class="btn-primary btn-pose" id="btn-send-pose">⟶ SEND POSE</button>
+      </div>
+
+      <!-- Event log -->
+      <div class="card">
+        <div class="section-label">// EVENT LOG</div>
+        <div id="event-log"></div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+<script>
+/* ── Theme toggle ── */
+const html = document.documentElement;
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+});
+
+/* ── Joint configuration ── */
+
+
+
+/* ── WebSocket ── */
+const statusDot  = document.getElementById("status-dot");
+const statusText = document.getElementById("status-text");
+
+function setStatus(online) {
+  statusDot.className  = online ? "online" : "offline";
+  statusText.className = online ? "online" : "offline";
+  statusText.textContent = online ? "ONLINE" : "OFFLINE";
+}
+
+let ws = null;
+let wsReconnectTimer = null;
+
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}`);
+
+  ws.addEventListener("open", () => {
+    setStatus(true);
+    logEvent("WebSocket connected", "ok");
+    if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+  });
+
+  ws.addEventListener("message", (event) => {
+    let msg;
+    try { msg = JSON.parse(event.data); } catch { return; }
+    if (msg.type === "connected")     logEvent(msg.message || "bridge ready", "info");
+  });
+
+  ws.addEventListener("close", () => {
+    setStatus(false);
+    logEvent("WebSocket disconnected — reconnecting…", "err");
+    wsReconnectTimer = setTimeout(connectWS, 3000);
+  });
+
+  ws.addEventListener("error", () => {});
+}
+
+connectWS();
+
+
+/* ── Send pose command ── */
+document.getElementById("btn-send-pose").addEventListener("click", async () => {
+  const data = {
+    x:              parseFloat(document.getElementById("pose-x").value)     || 0,
+    y:              parseFloat(document.getElementById("pose-y").value)     || 0,
+    z:              parseFloat(document.getElementById("pose-z").value)     || 0,
+    roll:           parseFloat(document.getElementById("pose-roll").value)  || 0,
+    pitch:          parseFloat(document.getElementById("pose-pitch").value) || 0,
+    yaw:            parseFloat(document.getElementById("pose-yaw").value)   || 0,
+    cartesian_path: document.getElementById("cartesian-toggle").checked,
+  };
+  logEvent(`SENDING pose_command: x=${data.x.toFixed(3)} y=${data.y.toFixed(3)} z=${data.z.toFixed(3)} cart=${data.cartesian_path}`, "sent");
+  try {
+    const res  = await fetch("/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "pose_command", data }),
+    });
+    const resp = await res.json();
+    resp.ok ? logEvent("pose_command accepted ✓", "ok")
+            : logEvent(`Server error: ${JSON.stringify(resp)}`, "err");
+  } catch (err) {
+    logEvent(`Fetch error: ${err.message}`, "err");
+  }
+});
+
+/* ── Pose step buttons (▲ / ▼ with hold-to-repeat) ── */
+let stepInterval = null;
+
+document.querySelectorAll(".step-btn").forEach(btn => {
+  const step = () => {
+    const inp = document.getElementById(btn.dataset.id);
+    const dir = parseInt(btn.dataset.dir);
+    const v   = Math.round((parseFloat(inp.value) + dir * 0.001) * 1000) / 1000;
+    inp.value = v.toFixed(3);
+  };
+
+  const startRepeat = () => {
+    step();
+    stepInterval = setInterval(step, 110);
+  };
+
+  const stopRepeat = () => {
+    clearInterval(stepInterval);
+    stepInterval = null;
+  };
+
+  btn.addEventListener("mousedown",   startRepeat);
+  btn.addEventListener("mouseup",     stopRepeat);
+  btn.addEventListener("mouseleave",  stopRepeat);
+
+  btn.addEventListener("touchstart", e => { e.preventDefault(); startRepeat(); }, { passive: false });
+  btn.addEventListener("touchend",   stopRepeat);
+  btn.addEventListener("touchcancel",stopRepeat);
+});
+
+/* ── Event log ── */
+const logEl = document.getElementById("event-log");
+
+function logEvent(msg, type = "") {
+  const now = new Date();
+  const ts  = now.toTimeString().slice(0, 8) + "." + String(now.getMilliseconds()).padStart(3, "0");
+  const entry = document.createElement("div");
+  entry.className = "log-entry";
+  entry.innerHTML = `<span class="log-time">${ts}</span><span class="log-msg ${type}">${escapeHtml(msg)}</span>`;
+  logEl.prepend(entry);
+  while (logEl.children.length > 200) logEl.removeChild(logEl.lastChild);
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+logEvent("Control panel loaded", "info");
+</script>
+</body>
+</html>
